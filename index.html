@@ -1,0 +1,1065 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>IS-553 · Lab 02 — Concurrencia Explicada</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0f0f13;
+    --surface: #18181f;
+    --surface2: #22222c;
+    --border: rgba(255,255,255,0.08);
+    --text: #e8e6f0;
+    --muted: #7c7a8c;
+    --accent: #7c5cfc;
+    --accent2: #fc5c84;
+    --ok: #3ecf8e;
+    --warn: #f59e0b;
+    --danger: #ef4444;
+    --info: #38bdf8;
+    --mono: 'Space Mono', monospace;
+    --display: 'Syne', sans-serif;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--display);
+    min-height: 100vh;
+    padding: 0;
+    line-height: 1.6;
+  }
+
+  /* ── HEADER ── */
+  header {
+    padding: 2.5rem 2rem 2rem;
+    border-bottom: 1px solid var(--border);
+    background: linear-gradient(135deg, #12101e 0%, #0f0f13 60%);
+    position: relative;
+    overflow: hidden;
+  }
+  header::before {
+    content: '';
+    position: absolute;
+    top: -60px; left: -60px;
+    width: 300px; height: 300px;
+    background: radial-gradient(circle, rgba(124,92,252,0.18) 0%, transparent 70%);
+    pointer-events: none;
+  }
+  header::after {
+    content: '';
+    position: absolute;
+    bottom: -40px; right: 80px;
+    width: 200px; height: 200px;
+    background: radial-gradient(circle, rgba(252,92,132,0.12) 0%, transparent 70%);
+    pointer-events: none;
+  }
+  .header-badge {
+    display: inline-block;
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: .12em;
+    color: var(--accent);
+    border: 1px solid var(--accent);
+    padding: 3px 10px;
+    border-radius: 20px;
+    margin-bottom: 14px;
+    text-transform: uppercase;
+  }
+  header h1 {
+    font-size: clamp(1.6rem, 4vw, 2.4rem);
+    font-weight: 800;
+    line-height: 1.15;
+    letter-spacing: -.02em;
+    position: relative;
+  }
+  header h1 span { color: var(--accent); }
+  header p {
+    margin-top: 8px;
+    font-size: 14px;
+    color: var(--muted);
+    font-family: var(--mono);
+    position: relative;
+  }
+
+  /* ── NAV ── */
+  nav {
+    display: flex;
+    gap: 6px;
+    padding: 1rem 2rem;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    flex-wrap: wrap;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    backdrop-filter: blur(12px);
+  }
+  nav button {
+    font-family: var(--display);
+    font-size: 13px;
+    font-weight: 600;
+    padding: 7px 16px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+    transition: all .2s;
+    letter-spacing: .01em;
+  }
+  nav button:hover { color: var(--text); border-color: rgba(255,255,255,0.2); }
+  nav button.active {
+    background: var(--accent);
+    color: #fff;
+    border-color: var(--accent);
+  }
+
+  /* ── LAYOUT ── */
+  main { max-width: 860px; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+  .section { display: none; }
+  .section.visible { display: block; animation: fadeIn .3s ease; }
+  @keyframes fadeIn { from{opacity:0;transform:translateY(8px)} to{opacity:1;transform:none} }
+
+  .section-title {
+    font-size: 1.5rem;
+    font-weight: 800;
+    letter-spacing: -.02em;
+    margin-bottom: 6px;
+  }
+  .section-subtitle {
+    font-size: 13px;
+    color: var(--muted);
+    font-family: var(--mono);
+    margin-bottom: 1.5rem;
+  }
+
+  /* ── CARDS ── */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 1.1rem 1.3rem;
+    margin-bottom: 14px;
+  }
+  .card-label {
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: .1em;
+    color: var(--muted);
+    text-transform: uppercase;
+    margin-bottom: 8px;
+  }
+  .card p { font-size: 14px; line-height: 1.7; color: var(--text); }
+  .card b { color: var(--accent); font-weight: 600; }
+  .card code {
+    font-family: var(--mono);
+    font-size: 12px;
+    background: var(--surface2);
+    padding: 2px 6px;
+    border-radius: 4px;
+    color: var(--ok);
+  }
+
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 8px; }
+  .grid2 > div { font-size: 13px; line-height: 1.6; color: var(--muted); }
+  .grid2 b { color: var(--text); }
+
+  /* ── TAGS ── */
+  .tag { display:inline-block; font-size:10px; font-family:var(--mono); padding:2px 8px; border-radius:10px; font-weight:700; letter-spacing:.05em; margin-left:6px; }
+  .tag-ok { background:rgba(62,207,142,.15); color:var(--ok); border:1px solid rgba(62,207,142,.3); }
+  .tag-bad { background:rgba(239,68,68,.15); color:var(--danger); border:1px solid rgba(239,68,68,.3); }
+  .tag-warn { background:rgba(245,158,11,.15); color:var(--warn); border:1px solid rgba(245,158,11,.3); }
+
+  /* ── BUTTONS ── */
+  .btn-row { display: flex; gap: 10px; flex-wrap: wrap; margin: 14px 0; }
+  .btn {
+    font-family: var(--display);
+    font-size: 13px;
+    font-weight: 600;
+    padding: 9px 18px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--surface2);
+    color: var(--text);
+    cursor: pointer;
+    transition: all .18s;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .btn:hover { background: var(--surface); border-color: rgba(255,255,255,.2); transform:translateY(-1px); }
+  .btn:active { transform:scale(.97); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.primary:hover { background: #6a4de8; }
+  .btn.danger-btn { background: rgba(239,68,68,.12); border-color: rgba(239,68,68,.3); color: var(--danger); }
+
+  /* ══════════ RACE CONDITION ══════════ */
+  .bank-scene {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 1.2rem;
+    margin: 14px 0;
+    position: relative;
+    overflow: hidden;
+    min-height: 200px;
+  }
+  .bank-scene::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: repeating-linear-gradient(90deg, transparent, transparent 40px, rgba(255,255,255,.015) 40px, rgba(255,255,255,.015) 41px);
+    pointer-events: none;
+  }
+  .lane-track {
+    position: relative;
+    height: 60px;
+    margin: 8px 0;
+    display: flex;
+    align-items: center;
+  }
+  .lane-track .lane-line {
+    position: absolute;
+    left: 60px;
+    right: 70px;
+    height: 1px;
+    background: var(--border);
+    top: 50%;
+  }
+  .piggy {
+    position: absolute;
+    font-size: 26px;
+    left: 0;
+    top: 50%;
+    transform: translateY(-50%);
+    transition: left .5s cubic-bezier(.4,0,.2,1);
+    filter: drop-shadow(0 2px 8px rgba(0,0,0,.4));
+    z-index: 2;
+  }
+  .cashier-icon {
+    position: absolute;
+    right: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 32px;
+  }
+  .balance-display {
+    text-align: center;
+    padding: 12px;
+    background: var(--surface2);
+    border-radius: 10px;
+    margin: 10px 0;
+  }
+  .balance-num {
+    font-family: var(--mono);
+    font-size: 2rem;
+    font-weight: 700;
+    color: var(--ok);
+    transition: color .3s;
+    letter-spacing: -.02em;
+  }
+  .balance-num.err { color: var(--danger); animation: shake .4s ease; }
+  .balance-note {
+    font-size: 12px;
+    color: var(--muted);
+    font-family: var(--mono);
+    margin-top: 4px;
+    min-height: 18px;
+  }
+  .flow-diagram {
+    display: flex;
+    align-items: center;
+    gap: 0;
+    margin: 14px 0;
+    overflow-x: auto;
+    padding: 2px;
+  }
+  .flow-box {
+    flex-shrink: 0;
+    padding: 10px 14px;
+    border-radius: 10px;
+    font-size: 12px;
+    font-family: var(--mono);
+    line-height: 1.4;
+    text-align: center;
+    min-width: 110px;
+  }
+  .flow-box.blue { background:rgba(56,189,248,.12); border:1px solid rgba(56,189,248,.3); color:var(--info); }
+  .flow-box.coral { background:rgba(252,92,132,.12); border:1px solid rgba(252,92,132,.3); color:var(--accent2); }
+  .flow-box.warn { background:rgba(245,158,11,.12); border:1px solid rgba(245,158,11,.3); color:var(--warn); }
+  .flow-box.red { background:rgba(239,68,68,.12); border:1px solid rgba(239,68,68,.3); color:var(--danger); }
+  .flow-arrow { color: var(--muted); font-size: 18px; flex-shrink: 0; padding: 0 4px; }
+
+  /* ══════════ DEADLOCK ══════════ */
+  .dl-arena {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 1.5rem;
+    margin: 14px 0;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    gap: 20px;
+    align-items: center;
+    min-height: 180px;
+  }
+  .process-box {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+  }
+  .process-face { font-size: 36px; }
+  .process-name { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+  .process-status {
+    font-size: 11px;
+    padding: 3px 10px;
+    border-radius: 20px;
+    font-family: var(--mono);
+    min-width: 90px;
+    text-align: center;
+    transition: all .3s;
+  }
+  .status-free { background:rgba(62,207,142,.12); color:var(--ok); border:1px solid rgba(62,207,142,.3); }
+  .status-holding { background:rgba(56,189,248,.12); color:var(--info); border:1px solid rgba(56,189,248,.3); }
+  .status-waiting { background:rgba(239,68,68,.12); color:var(--danger); border:1px solid rgba(239,68,68,.3); animation: pulse 1s infinite; }
+  .status-done { background:rgba(62,207,142,.12); color:var(--ok); border:1px solid rgba(62,207,142,.3); }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.5} }
+
+  .resources-mid {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    align-items: center;
+  }
+  .resource-box {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px 16px;
+    transition: all .3s;
+    min-width: 100px;
+  }
+  .resource-box.locked-a { border-color: var(--info); box-shadow: 0 0 12px rgba(56,189,248,.2); }
+  .resource-box.locked-b { border-color: var(--accent2); box-shadow: 0 0 12px rgba(252,92,132,.2); }
+  .resource-icon { font-size: 26px; }
+  .resource-name { font-size: 11px; font-family: var(--mono); color: var(--muted); }
+  .resource-owner { font-size: 10px; font-family: var(--mono); min-height: 14px; }
+
+  .dl-status-bar {
+    text-align: center;
+    font-family: var(--mono);
+    font-size: 13px;
+    color: var(--muted);
+    padding: 10px;
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--surface2);
+    border-radius: 10px;
+    margin-bottom: 10px;
+    transition: color .3s;
+  }
+  .dl-status-bar.deadlock { color: var(--danger); animation: pulse 1.2s infinite; }
+  .dl-status-bar.solved { color: var(--ok); }
+
+  /* ══════════ SEMAPHORE ══════════ */
+  .sem-scene {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 1.2rem;
+    margin: 14px 0;
+  }
+  .atm-grid {
+    display: flex;
+    gap: 12px;
+    justify-content: center;
+    margin-bottom: 16px;
+  }
+  .atm-slot {
+    width: 80px;
+    height: 90px;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    background: var(--surface2);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    transition: all .3s;
+    position: relative;
+    font-size: 28px;
+  }
+  .atm-slot .slot-label { font-size: 10px; font-family: var(--mono); color: var(--muted); }
+  .atm-slot.open { border-color: rgba(62,207,142,.4); background: rgba(62,207,142,.06); }
+  .atm-slot.open .slot-label { color: var(--ok); }
+  .atm-slot.busy { border-color: rgba(239,68,68,.4); background: rgba(239,68,68,.06); }
+  .atm-slot.busy .slot-label { color: var(--danger); }
+  .atm-slot.busy::after { content: '🔒'; font-size:13px; position:absolute; top:-7px; right:-7px; }
+  .atm-slot .person-in { font-size: 22px; }
+
+  .sem-divider { font-size:11px; font-family:var(--mono); color:var(--muted); margin-bottom:8px; }
+  .queue-strip {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    min-height: 40px;
+    background: var(--surface2);
+    border-radius: 10px;
+    padding: 8px 12px;
+    align-items: center;
+  }
+  .queue-strip .empty-msg { font-size: 12px; font-family: var(--mono); color: var(--muted); }
+  .person-token {
+    font-size: 22px;
+    animation: popin .2s ease;
+    cursor: default;
+  }
+  @keyframes popin { from{transform:scale(0);opacity:0} to{transform:scale(1);opacity:1} }
+  .sem-stat { font-family:var(--mono); font-size:12px; color:var(--muted); margin-top:8px; text-align:center; }
+
+  /* ══════════ PRODUCER CONSUMER ══════════ */
+  .pc-scene {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 1.2rem;
+    margin: 14px 0;
+  }
+  .pc-cols {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+  .pc-col {
+    background: var(--surface2);
+    border-radius: 10px;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    min-height: 80px;
+  }
+  .pc-col-title { font-size: 11px; font-family: var(--mono); color: var(--muted); letter-spacing:.06em; text-transform:uppercase; margin-bottom: 6px; }
+  .pc-log { font-size: 12px; font-family: var(--mono); color: var(--text); line-height: 1.7; }
+
+  .belt-label { font-size: 11px; font-family: var(--mono); color: var(--muted); margin-bottom: 6px; display:flex; align-items:center; gap:8px; }
+  .belt-cap { color: var(--accent); }
+  .belt {
+    display: flex;
+    gap: 7px;
+    flex-wrap: wrap;
+    min-height: 50px;
+    background: var(--surface2);
+    border-radius: 10px;
+    padding: 10px 12px;
+    align-items: center;
+    border: 1px solid var(--border);
+    transition: border-color .3s;
+  }
+  .belt.full { border-color: rgba(245,158,11,.4); }
+  .belt .belt-empty { font-size: 12px; font-family: var(--mono); color: var(--muted); }
+  .msg-chip {
+    background: rgba(124,92,252,.15);
+    border: 1px solid rgba(124,92,252,.3);
+    color: #b8a0fc;
+    border-radius: 8px;
+    padding: 4px 10px;
+    font-size: 12px;
+    font-family: var(--mono);
+    animation: popin .25s ease;
+  }
+  .pc-stat { font-family:var(--mono); font-size:12px; color:var(--muted); margin-top:8px; text-align:center; }
+
+  /* ══════════ SUMMARY TABLE ══════════ */
+  .summary-table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 13px; }
+  .summary-table th { text-align:left; font-family:var(--mono); font-size:10px; letter-spacing:.1em; text-transform:uppercase; color:var(--muted); padding: 8px 12px; border-bottom: 1px solid var(--border); }
+  .summary-table td { padding: 10px 12px; border-bottom: 1px solid rgba(255,255,255,.04); color: var(--text); vertical-align: top; line-height: 1.5; }
+  .summary-table tr:last-child td { border-bottom: none; }
+  .summary-table td:first-child { color: var(--accent); font-weight: 600; }
+
+  @keyframes shake { 0%,100%{transform:translateX(0)} 20%,60%{transform:translateX(-5px)} 40%,80%{transform:translateX(5px)} }
+
+  footer {
+    text-align: center;
+    padding: 2rem;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+    border-top: 1px solid var(--border);
+  }
+
+  @media (max-width: 600px) {
+    .grid2 { grid-template-columns: 1fr; }
+    .dl-arena { grid-template-columns: 1fr; }
+    .resources-mid { flex-direction: row; }
+    .pc-cols { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div style="max-width:860px;margin:0 auto">
+    <div class="header-badge">IS-553 · Lab 02 · Semana 02</div>
+    <h1>Concurrencia, <span>Carrera</span><br>&amp; Interbloqueos</h1>
+    <p>Sistemas Distribuidos — Ing. Pelayo Quispe Bautista · 2026-I</p>
+  </div>
+</header>
+
+<nav>
+  <button class="active" onclick="show('race',this)">🏃 Condición de carrera</button>
+  <button onclick="show('dead',this)">🔒 Interbloqueo</button>
+  <button onclick="show('sem',this)">🏧 Semáforo</button>
+  <button onclick="show('pc',this)">📦 Productor-Consumidor</button>
+  <button onclick="show('summary',this)">📋 Resumen</button>
+</nav>
+
+<main>
+
+  <!-- ══════ RACE CONDITION ══════ -->
+  <div id="sec-race" class="section visible">
+    <div class="section-title">🏃 Condición de Carrera</div>
+    <div class="section-subtitle">// race_condition.py — el resultado cambia en cada ejecución</div>
+
+    <div class="card">
+      <div class="card-label">Analogía de vida real</div>
+      <p>Imagina dos cajeros de banco que cobran a sus clientes y guardan dinero en la <b>misma caja fuerte</b> al mismo tiempo, <b>sin coordinación</b>. Ambos anotan el saldo actual (S/ 200), ambos suman S/ 100... y ambos guardan S/ 300. ¡Un depósito de S/ 100 desapareció!</p>
+    </div>
+
+    <div class="bank-scene">
+      <div class="lane-track">
+        <div class="lane-line"></div>
+        <div class="piggy" id="pigA" style="left:0">🐷</div>
+        <span style="position:absolute;left:0;top:6px;font-size:10px;font-family:var(--mono);color:var(--muted)">Cajero A</span>
+        <div class="cashier-icon">🏦</div>
+      </div>
+      <div class="lane-track">
+        <div class="lane-line"></div>
+        <div class="piggy" id="pigB" style="left:0">🐷</div>
+        <span style="position:absolute;left:0;top:6px;font-size:10px;font-family:var(--mono);color:var(--muted)">Cajero B</span>
+      </div>
+    </div>
+
+    <div class="balance-display">
+      <div class="balance-num" id="bal-num">S/ 200</div>
+      <div class="balance-note" id="bal-note">Saldo inicial. Cada cajero debería agregar S/ 100.</div>
+    </div>
+
+    <div class="btn-row">
+      <button class="btn danger-btn" onclick="runRace(false)">▶ Sin protección <span class="tag tag-bad">PELIGROSO</span></button>
+      <button class="btn primary" onclick="runRace(true)">▶ Con lock (mutex) <span class="tag tag-ok">SEGURO</span></button>
+    </div>
+
+    <div class="card">
+      <div class="card-label">¿Por qué pasa esto? — Las 3 operaciones no atómicas</div>
+      <div class="flow-diagram">
+        <div class="flow-box blue">LEER<br>contador = 100</div>
+        <div class="flow-arrow">→</div>
+        <div class="flow-box warn">SUMAR<br>temp = 100+1</div>
+        <div class="flow-arrow">→</div>
+        <div class="flow-box coral">GUARDAR<br>contador = 101</div>
+        <div class="flow-arrow">→</div>
+        <div class="flow-box red">⚠ Otro hilo<br>interrumpe aquí</div>
+      </div>
+      <p style="margin-top:8px"><code>contador += 1</code> son 3 pasos: leer → sumar → escribir. El S.O. puede interrumpir el hilo entre cualquiera de estos pasos. Si dos hilos leen el mismo valor (100), ambos calculan 101 y escriben 101. <b>Un incremento se pierde.</b></p>
+    </div>
+
+    <div class="card">
+      <div class="card-label">La solución — Sección crítica con Lock</div>
+      <p>El <b>lock (mutex)</b> es como una llave única de la caja fuerte. Solo el cajero que tiene la llave puede entrar. El segundo cajero debe esperar afuera hasta que el primero termine y devuelva la llave. Más lento, pero <b>siempre correcto</b>.</p>
+    </div>
+  </div>
+
+  <!-- ══════ DEADLOCK ══════ -->
+  <div id="sec-dead" class="section">
+    <div class="section-title">🔒 Interbloqueo (Deadlock)</div>
+    <div class="section-subtitle">// deadlock.py — el programa se "cuelga" para siempre</div>
+
+    <div class="card">
+      <div class="card-label">Analogía de vida real</div>
+      <p>Dos personas intentan pasar por una puerta estrecha en sentidos opuestos. <b>Ana ya tiene la billetera</b> (recurso A) y necesita el DNI (recurso B). <b>Bruno ya tiene el DNI</b> y necesita la billetera. Ninguno suelta lo que tiene → <b>bloqueo eterno</b>.</p>
+    </div>
+
+    <div class="dl-status-bar" id="dl-status">Pulsa un botón para iniciar la simulación</div>
+
+    <div class="dl-arena">
+      <div class="process-box">
+        <div class="process-face">👨‍💻</div>
+        <div class="process-name">Proceso A</div>
+        <div class="process-status status-free" id="statusA">libre</div>
+      </div>
+      <div class="resources-mid">
+        <div class="resource-box" id="resDB">
+          <div class="resource-icon">🗄️</div>
+          <div class="resource-name">Base de datos</div>
+          <div class="resource-owner" id="ownerDB">·</div>
+        </div>
+        <div class="resource-box" id="resFile">
+          <div class="resource-icon">📁</div>
+          <div class="resource-name">Archivo log</div>
+          <div class="resource-owner" id="ownerFile">·</div>
+        </div>
+      </div>
+      <div class="process-box">
+        <div class="process-face">👩‍💻</div>
+        <div class="process-name">Proceso B</div>
+        <div class="process-status status-free" id="statusB">libre</div>
+      </div>
+    </div>
+
+    <div class="btn-row">
+      <button class="btn danger-btn" onclick="runDeadlock()">▶ Simular deadlock</button>
+      <button class="btn primary" onclick="runDeadlockFix()">✅ Solución: orden fijo</button>
+      <button class="btn" onclick="resetDeadlock()">↺ Reiniciar</button>
+    </div>
+
+    <div class="card">
+      <div class="card-label">Las 4 condiciones de Coffman (deben cumplirse TODAS)</div>
+      <div class="grid2">
+        <div><b>1. Exclusión mutua:</b> la BD solo la usa un proceso a la vez.</div>
+        <div><b>2. Retención y espera:</b> A tiene la BD y espera el archivo.</div>
+        <div><b>3. Sin expropiación:</b> nadie puede quitarle el recurso por la fuerza.</div>
+        <div><b>4. Espera circular:</b> A espera a B, B espera a A → ciclo infinito.</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-label">Estrategia de prevención — Orden de adquisición</div>
+      <p>Si <b>ambos procesos siempre toman los recursos en el mismo orden</b> (BD → archivo), la espera circular (condición 4) es imposible. El segundo proceso simplemente espera al primero. No hay bloqueo eterno.</p>
+    </div>
+  </div>
+
+  <!-- ══════ SEMAPHORE ══════ -->
+  <div id="sec-sem" class="section">
+    <div class="section-title">🏧 Semáforo</div>
+    <div class="section-subtitle">// threading.Semaphore(3) — N hilos simultáneos</div>
+
+    <div class="card">
+      <div class="card-label">Analogía de vida real</div>
+      <p>Un banco tiene <b>3 cajeros automáticos</b>. Si los 3 están ocupados, la gente hace cola y espera. Cuando uno se libera, el siguiente en la cola entra. El semáforo es exactamente esto: un <b>contador de permisos</b> disponibles.</p>
+    </div>
+
+    <div class="sem-scene">
+      <div style="font-size:12px;font-family:var(--mono);color:var(--muted);margin-bottom:10px">Cajeros automáticos — capacidad: 3</div>
+      <div class="atm-grid">
+        <div class="atm-slot open" id="atm0"><span class="person-in" id="atm0p">🏧</span><span class="slot-label">libre</span></div>
+        <div class="atm-slot open" id="atm1"><span class="person-in" id="atm1p">🏧</span><span class="slot-label">libre</span></div>
+        <div class="atm-slot open" id="atm2"><span class="person-in" id="atm2p">🏧</span><span class="slot-label">libre</span></div>
+      </div>
+      <div class="sem-divider">Cola de espera</div>
+      <div class="queue-strip" id="sem-queue"><span class="empty-msg">Nadie esperando</span></div>
+      <div class="sem-stat" id="sem-stat">3 cajeros libres · 0 en cola</div>
+    </div>
+
+    <div class="btn-row">
+      <button class="btn primary" onclick="semArrive()">➕ Llega persona</button>
+      <button class="btn" onclick="semLeave()">➖ Termina operación</button>
+      <button class="btn" onclick="semReset()">↺ Reiniciar</button>
+    </div>
+
+    <div class="card">
+      <div class="card-label">En Python y Sistemas Distribuidos</div>
+      <p><code>threading.Semaphore(3)</code> — permite que exactamente 3 hilos entren a la sección crítica simultáneamente. En bases de datos distribuidas, esto modela un <b>connection pool</b>: si los 3 slots están ocupados, el cuarto hilo espera (<code>acquire()</code> bloquea) hasta que uno haga <code>release()</code>.</p>
+    </div>
+  </div>
+
+  <!-- ══════ PRODUCER CONSUMER ══════ -->
+  <div id="sec-pc" class="section">
+    <div class="section-title">📦 Productor-Consumidor</div>
+    <div class="section-subtitle">// queue.Queue — patrón base de Kafka y RabbitMQ</div>
+
+    <div class="card">
+      <div class="card-label">Analogía de vida real</div>
+      <p>En un restaurante, los <b>cocineros (productores)</b> preparan platos y los ponen en la ventanilla. Los <b>meseros (consumidores)</b> toman los platos y los llevan a las mesas. La ventanilla tiene capacidad máxima: si se llena, el cocinero espera; si está vacía, el mesero espera.</p>
+    </div>
+
+    <div class="pc-scene">
+      <div class="pc-cols">
+        <div class="pc-col">
+          <div class="pc-col-title">👨‍🍳 Cocineros (productores)</div>
+          <div class="pc-log" id="prod-log">Listos para cocinar...</div>
+        </div>
+        <div class="pc-col">
+          <div class="pc-col-title">🧑‍🍽️ Meseros (consumidores)</div>
+          <div class="pc-log" id="cons-log">Esperando platos...</div>
+        </div>
+      </div>
+      <div class="belt-label">
+        🪟 Ventanilla (cola)
+        <span class="belt-cap" id="belt-cap">0 / 5</span>
+      </div>
+      <div class="belt" id="pc-belt"><span class="belt-empty">Vacía — meseros esperando...</span></div>
+      <div class="pc-stat" id="pc-stat">Cola thread-safe — incluye su propio lock interno</div>
+    </div>
+
+    <div class="btn-row">
+      <button class="btn primary" onclick="pcProduce()">🍽️ Cocinero produce</button>
+      <button class="btn" onclick="pcConsume()">🚶 Mesero entrega</button>
+      <button class="btn" onclick="pcReset()">↺ Reiniciar</button>
+    </div>
+
+    <div class="card">
+      <div class="card-label">En Sistemas Distribuidos — Apache Kafka / RabbitMQ</div>
+      <p>En sistemas distribuidos, productores y consumidores están en <b>máquinas distintas</b>. El broker (Kafka, RabbitMQ) actúa como la ventanilla en la red. Si el consumidor falla, los mensajes quedan en la cola. Si hay picos de producción, la cola absorbe la carga. Los procesos son <b>independientes en tiempo y espacio</b>.</p>
+    </div>
+  </div>
+
+  <!-- ══════ SUMMARY ══════ -->
+  <div id="sec-summary" class="section">
+    <div class="section-title">📋 Tabla Comparativa</div>
+    <div class="section-subtitle">// resumen del laboratorio — problemas y soluciones</div>
+
+    <table class="summary-table">
+      <thead>
+        <tr>
+          <th>Problema</th>
+          <th>Causa</th>
+          <th>Solución</th>
+          <th>En SD real</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Race Condition</td>
+          <td>Acceso no sincronizado a variable compartida</td>
+          <td>Lock / Mutex — sección crítica protegida</td>
+          <td>Control de concurrencia en BD distribuidas</td>
+        </tr>
+        <tr>
+          <td>Deadlock</td>
+          <td>Espera circular por recursos cruzados</td>
+          <td>Orden de adquisición / Timeout + reintento</td>
+          <td>Detección en transacciones 2PC distribuidas</td>
+        </tr>
+        <tr>
+          <td>Starvation</td>
+          <td>Un proceso nunca obtiene el recurso</td>
+          <td>Fairness en locks / Semáforos con cola FIFO</td>
+          <td>Planificación equitativa en microservicios</td>
+        </tr>
+        <tr>
+          <td>Thundering Herd</td>
+          <td>Muchos procesos despiertan a la vez</td>
+          <td>Semáforo con capacidad N</td>
+          <td>Pool de conexiones en bases de datos</td>
+        </tr>
+        <tr>
+          <td>Livelock</td>
+          <td>Procesos ceden pero nunca progresan</td>
+          <td>Espera aleatoria (backoff exponencial)</td>
+          <td>Protocolos de red (Ethernet CSMA/CD)</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="card" style="margin-top:20px">
+      <div class="card-label">Las 4 condiciones de Coffman para Deadlock</div>
+      <div class="grid2">
+        <div><b>1. Exclusión mutua</b> — el recurso solo lo usa un proceso a la vez</div>
+        <div><b>2. Retención y espera</b> — retiene un recurso mientras espera otro</div>
+        <div><b>3. Sin expropiación</b> — no se puede quitar el recurso por la fuerza</div>
+        <div><b>4. Espera circular</b> — A espera B, B espera A → ciclo eterno</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-label">Estrategias para manejar Deadlocks</div>
+      <p style="margin-bottom:8px"><b>Prevención</b> — Eliminar una condición de Coffman en el diseño (ej. orden fijo de adquisición elimina la espera circular). Seguro pero puede reducir el paralelismo.</p>
+      <p style="margin-bottom:8px"><b>Evasión</b> — Algoritmo del Banquero: solo asignar recursos si el estado resultante es "seguro". Óptimo pero requiere conocer los recursos por adelantado.</p>
+      <p style="margin-bottom:8px"><b>Detección y recuperación</b> — Detectar el ciclo en el grafo de espera y terminar un proceso. Flexible pero puede causar pérdida de trabajo.</p>
+      <p><b>Ignorar (Algoritmo del Avestruz)</b> — No hacer nada y reiniciar si ocurre. Simple; usado en Windows/Linux para casos raros.</p>
+    </div>
+
+    <div class="card">
+      <div class="card-label">Bibliografía</div>
+      <p style="font-family:var(--mono);font-size:11px;line-height:2;color:var(--muted)">
+        Tanenbaum, A. S. &amp; Van Steen, M. (2008). Sistemas Distribuidos (2ª ed.). Prentice Hall. Cap. 3.<br>
+        Python Docs — threading: https://docs.python.org/3/library/threading.html<br>
+        Python Docs — queue: https://docs.python.org/3/library/queue.html<br>
+        Coffman et al. (1971). System Deadlocks. ACM Computing Surveys, 3(2), 67-78.<br>
+        Silberschatz et al. (2018). Operating System Concepts (10ª ed.). Wiley. Caps. 6-7.
+      </p>
+    </div>
+  </div>
+
+</main>
+
+<footer>
+  IS-553 Sistemas Distribuidos · UNSCH · 2026-I &nbsp;·&nbsp; Guía de Laboratorio N° 02
+</footer>
+
+<script>
+// ──────────────────────────────────────
+//  NAV
+// ──────────────────────────────────────
+function show(id, btn) {
+  document.querySelectorAll('.section').forEach(s => s.classList.remove('visible'));
+  document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
+  document.getElementById('sec-'+id).classList.add('visible');
+  btn.classList.add('active');
+}
+
+// ──────────────────────────────────────
+//  RACE CONDITION
+// ──────────────────────────────────────
+let raceRunning = false;
+const TRACK_WIDTH = 0.80; // fraction of lane width
+
+async function runRace(safe) {
+  if (raceRunning) return;
+  raceRunning = true;
+
+  const pigA = document.getElementById('pigA');
+  const pigB = document.getElementById('pigB');
+  const balNum = document.getElementById('bal-num');
+  const balNote = document.getElementById('bal-note');
+  const track = pigA.closest('.bank-scene');
+  const trackW = track.offsetWidth;
+
+  // Reset
+  pigA.style.left = '0';
+  pigB.style.left = '0';
+  balNum.className = 'balance-num';
+  balNum.textContent = 'S/ 200';
+  balNote.textContent = 'Dos cajeros suman S/ 100 cada uno...';
+
+  await sleep(300);
+  // Both move to cashier
+  const dest = Math.floor(trackW * TRACK_WIDTH) + 'px';
+  pigA.style.left = dest;
+  pigB.style.left = dest;
+  await sleep(700);
+
+  if (safe) {
+    balNote.textContent = '🔒 Cajero A adquiere el lock y entra...';
+    await sleep(500);
+    balNum.textContent = 'S/ 300';
+    balNote.textContent = '🔓 Cajero A guarda S/ 300 y libera el lock.';
+    pigA.style.left = '0';
+    await sleep(600);
+    balNote.textContent = '🔒 Cajero B adquiere el lock y entra...';
+    await sleep(400);
+    balNum.textContent = 'S/ 400';
+    balNote.textContent = '🔓 Cajero B guarda S/ 400 y libera el lock.';
+    pigB.style.left = '0';
+    await sleep(300);
+    balNote.textContent = '✅ Resultado: S/ 400 — ¡Siempre correcto con lock!';
+  } else {
+    balNote.textContent = '⚠ Ambos leen S/ 200 al mismo tiempo (sin coordinación)...';
+    await sleep(700);
+    balNote.textContent = 'Cajero A guarda 301. Cajero B también guarda 301. ¡Colisión!';
+    balNum.textContent = 'S/ 301';
+    balNum.classList.add('err');
+    pigA.style.left = '0';
+    pigB.style.left = '0';
+    await sleep(300);
+    balNote.textContent = '❌ Esperado: S/ 400 — Obtenido: S/ 301 — Perdimos S/ 99';
+  }
+  raceRunning = false;
+}
+
+// ──────────────────────────────────────
+//  DEADLOCK
+// ──────────────────────────────────────
+let dlRunning = false;
+function resetDeadlock() {
+  dlRunning = false;
+  setStatus('dl-status', 'Pulsa un botón para iniciar la simulación', '');
+  setProcessStatus('statusA', 'libre', 'free');
+  setProcessStatus('statusB', 'libre', 'free');
+  setResource('resDB', 'ownerDB', '·', '');
+  setResource('resFile', 'ownerFile', '·', '');
+}
+function setStatus(id, txt, cls) {
+  const el = document.getElementById(id);
+  el.textContent = txt;
+  el.className = 'dl-status-bar ' + cls;
+}
+function setProcessStatus(id, txt, type) {
+  const el = document.getElementById(id);
+  el.textContent = txt;
+  el.className = 'process-status status-' + type;
+}
+function setResource(boxId, ownId, txt, cls) {
+  const box = document.getElementById(boxId);
+  document.getElementById(ownId).textContent = txt;
+  box.className = 'resource-box' + (cls ? ' ' + cls : '');
+}
+
+async function runDeadlock() {
+  if (dlRunning) return; dlRunning = true;
+  resetDeadlock(); await sleep(100);
+  setStatus('dl-status', 'Proceso A toma la base de datos...', '');
+  await sleep(700);
+  setResource('resDB','ownerDB','🔒 Proceso A','locked-a');
+  setProcessStatus('statusA','tiene BD','holding');
+  setStatus('dl-status', 'Proceso B toma el archivo log...', '');
+  await sleep(700);
+  setResource('resFile','ownerFile','🔒 Proceso B','locked-b');
+  setProcessStatus('statusB','tiene archivo','holding');
+  await sleep(400);
+  setStatus('dl-status', '⏳ A necesita el archivo (lo tiene B)... B necesita la BD (la tiene A)...', '');
+  setProcessStatus('statusA','⏳ esperando archivo','waiting');
+  setProcessStatus('statusB','⏳ esperando BD','waiting');
+  await sleep(1000);
+  setStatus('dl-status', '🔴 DEADLOCK — Ambos esperan indefinidamente. Nadie avanza.', 'deadlock');
+  dlRunning = false;
+}
+
+async function runDeadlockFix() {
+  if (dlRunning) return; dlRunning = true;
+  resetDeadlock(); await sleep(100);
+  setStatus('dl-status', 'Solución: ambos toman los recursos en el mismo orden → BD primero, luego archivo.', '');
+  await sleep(700);
+  setResource('resDB','ownerDB','🔒 Proceso A','locked-a');
+  setProcessStatus('statusA','tiene BD','holding');
+  setStatus('dl-status', 'B intenta tomar la BD... pero A ya la tiene → B espera pacientemente.', '');
+  setProcessStatus('statusB','esperando BD...','holding');
+  await sleep(900);
+  setResource('resFile','ownerFile','🔒 Proceso A','locked-a');
+  setStatus('dl-status', 'A toma el archivo. Trabaja con ambos y los libera.', '');
+  await sleep(800);
+  setResource('resDB','ownerDB','·','');
+  setResource('resFile','ownerFile','·','');
+  setProcessStatus('statusA','✅ listo','done');
+  await sleep(400);
+  setResource('resDB','ownerDB','🔒 Proceso B','locked-b');
+  setProcessStatus('statusB','tiene BD','holding');
+  await sleep(500);
+  setResource('resFile','ownerFile','🔒 Proceso B','locked-b');
+  setStatus('dl-status', 'B toma la BD y el archivo. Trabaja y libera.', '');
+  await sleep(800);
+  setResource('resDB','ownerDB','·','');
+  setResource('resFile','ownerFile','·','');
+  setProcessStatus('statusB','✅ listo','done');
+  setStatus('dl-status', '🟢 Sin deadlock — El orden fijo elimina la espera circular (condición 4).', 'solved');
+  dlRunning = false;
+}
+
+// ──────────────────────────────────────
+//  SEMAPHORE
+// ──────────────────────────────────────
+const people = ['🧑','👩','👦','👴','👧','🧓','🧔','👱','🧕','🧑‍🦱'];
+let semSlots = [null, null, null];
+let semQueue = [];
+let semCount = 0;
+
+function semRender() {
+  const free = semSlots.filter(s => s === null).length;
+  for (let i = 0; i < 3; i++) {
+    const slot = document.getElementById('atm' + i);
+    const person = document.getElementById('atm' + i + 'p');
+    if (semSlots[i]) {
+      slot.className = 'atm-slot busy';
+      person.textContent = semSlots[i];
+      slot.querySelector('.slot-label').textContent = 'ocupado';
+    } else {
+      slot.className = 'atm-slot open';
+      person.textContent = '🏧';
+      slot.querySelector('.slot-label').textContent = 'libre';
+    }
+  }
+  const qEl = document.getElementById('sem-queue');
+  qEl.innerHTML = semQueue.length === 0
+    ? '<span class="empty-msg">Nadie esperando ✓</span>'
+    : semQueue.map(p => `<span class="person-token">${p}</span>`).join('');
+  document.getElementById('sem-stat').textContent =
+    free + ' cajero(s) libres · ' + semQueue.length + ' en cola · Semaphore(' + semSlots.filter(Boolean).length + '/' + 3 + ')';
+}
+
+function semArrive() {
+  semCount++;
+  const p = people[semCount % people.length];
+  const free = semSlots.findIndex(s => s === null);
+  if (free !== -1) { semSlots[free] = p; }
+  else { semQueue.push(p); }
+  semRender();
+}
+
+function semLeave() {
+  const busy = semSlots.findIndex(s => s !== null);
+  if (busy === -1) return;
+  semSlots[busy] = null;
+  if (semQueue.length > 0) { semSlots[busy] = semQueue.shift(); }
+  semRender();
+}
+
+function semReset() {
+  semSlots = [null, null, null];
+  semQueue = [];
+  semCount = 0;
+  semRender();
+}
+semRender();
+
+// ──────────────────────────────────────
+//  PRODUCER CONSUMER
+// ──────────────────────────────────────
+let pcQueue = [];
+const PC_MAX = 5;
+let pcProd = 0, pcCons = 0;
+
+function pcRender() {
+  const belt = document.getElementById('pc-belt');
+  const cap = document.getElementById('belt-cap');
+  cap.textContent = pcQueue.length + ' / ' + PC_MAX;
+  belt.className = 'belt' + (pcQueue.length >= PC_MAX ? ' full' : '');
+  if (pcQueue.length === 0) {
+    belt.innerHTML = '<span class="belt-empty">Vacía — meseros esperando...</span>';
+  } else {
+    belt.innerHTML = pcQueue.map(m => `<span class="msg-chip">🍽️ ${m}</span>`).join('');
+  }
+  document.getElementById('pc-stat').textContent =
+    pcQueue.length >= PC_MAX
+      ? '⚠ Ventanilla llena — cocineros esperan'
+      : 'Cola thread-safe · Queue.put() / Queue.get()';
+}
+
+function pcProduce() {
+  if (pcQueue.length >= PC_MAX) {
+    document.getElementById('prod-log').textContent = '⏳ Plato listo, pero la ventanilla está LLENA. Cocinero bloqueado (queue.put() espera)...';
+    return;
+  }
+  pcProd++;
+  const dish = 'Plato-' + pcProd;
+  pcQueue.push(dish);
+  document.getElementById('prod-log').textContent = '✅ Cocinero preparó ' + dish + ' → puesto en ventanilla.';
+  pcRender();
+}
+
+function pcConsume() {
+  if (pcQueue.length === 0) {
+    document.getElementById('cons-log').textContent = '⏳ Ventanilla vacía. Mesero bloqueado (queue.get() espera)...';
+    return;
+  }
+  pcCons++;
+  const dish = pcQueue.shift();
+  document.getElementById('cons-log').textContent = '✅ Mesero #' + pcCons + ' entregó ' + dish + ' → mesa atendida.';
+  pcRender();
+}
+
+function pcReset() {
+  pcQueue = []; pcProd = 0; pcCons = 0;
+  document.getElementById('prod-log').textContent = 'Listos para cocinar...';
+  document.getElementById('cons-log').textContent = 'Esperando platos...';
+  pcRender();
+}
+pcReset();
+
+// ──────────────────────────────────────
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+</script>
+</body>
+</html>
